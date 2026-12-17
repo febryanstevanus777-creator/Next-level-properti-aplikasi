@@ -58,6 +58,11 @@ input,select,textarea,#live button:not(.main),#live .btn,#gps{background:#fff}
 #install span{display:block;font-size:.9rem;margin:4px 0 10px}
 #installBtn{width:100%;background:#14233b;border-color:#14233b;color:#fff;font-size:1.1rem}
 #installHelp{text-align:left;margin:10px 0 0;padding-left:22px;font-weight:600}
+#detail{position:fixed;inset:0;z-index:9;overflow:auto;background:var(--bg);padding:calc(12px + env(safe-area-inset-top)) 12px 40px}
+#detail>div{max-width:520px;margin:auto}#detail h2{margin:0 0 10px;color:var(--gold)}#detail img{width:100%;border-radius:12px}
+.item{cursor:pointer}
+#detail dt{color:var(--mute);font-size:.9rem;margin-top:12px}#detail dd{margin:2px 0 0;font-size:1.25rem;font-weight:600;border-bottom:1px solid var(--line);padding-bottom:8px;overflow-wrap:anywhere;white-space:pre-wrap}
+#detail img{cursor:zoom-in}#detail img.big{width:220%;max-width:none;cursor:zoom-out}#photo{overflow:auto}
 </style>
 </head>
 <body>
@@ -91,6 +96,7 @@ input,select,textarea,#live button:not(.main),#live .btn,#gps{background:#fff}
 <section id="data"><div class="row"><button id="toggle">Data Tersimpan (0)</button></div>
 <div id="box" hidden><input id="q" placeholder="Cari alamat, harga, agen"><div class="row"><button id="csv">Ekspor ke Excel (CSV)</button></div><div id="list"></div></div></section>
 
+<label>Judul<input id="title" placeholder="Rumah Pak Budi, Melati 12"></label>
 <label>Alamat rumah<textarea id="address" rows="3" placeholder="Ketik, atau isi dari lokasi GPS"></textarea></label>
 <div class="row"><button id="gps">Isi alamat dari lokasi</button></div>
 <label>Arah hadap rumah
@@ -104,6 +110,7 @@ input,select,textarea,#live button:not(.main),#live .btn,#gps{background:#fff}
 <label>Nama kantor<input id="office"></label>
 <label>Logo (opsional)<input id="logoFile" type="file" accept="image/*"></label>
 </main>
+<div id="detail" hidden><div><h2></h2><div id="photo"><img alt="Foto properti"></div><p></p><dl></dl><div class="row"><button id="dEdit" class="main">Edit</button></div><form onsubmit="return false" hidden></form><div class="row" id="saveRow" hidden><button id="dSave" class="main">Simpan perubahan</button></div><div class="row"><button id="dPhone">Simpan ke HP</button><button id="dShare">Kirim</button><button id="dClose">Tutup</button></div><div id="dMsg" role="status"></div></div></div>
 <script>
 const $=id=>document.getElementById(id);
 const DIRS=["Utara","Timur Laut","Timur","Tenggara","Selatan","Barat Daya","Barat","Barat Laut"];
@@ -167,7 +174,7 @@ $("file").onchange=e=>{
   i.src=u;e.target.value="";
 };
 $("again").onclick=()=>{
-  raw=null;current=null;$("result").hidden=$("after").hidden=true;
+  raw=null;current=null;$("title").value="";$("result").hidden=$("after").hidden=true;
   $("video").hidden=$("compass").hidden=$("live").hidden=false;say("");
   if($("video").srcObject)$("video").play();
 };
@@ -183,18 +190,21 @@ function wrap(c,text,max){
 }
 function render(){
   if(!raw)return;
-  const cv=$("result"),c=cv.getContext("2d");
+  draw($("result"),raw,id=>$(id).value.trim(),$("dir").value==="auto"?house(shotHeading):$("dir").value);
+}
+function draw(cv,raw,v,d){
+  const c=cv.getContext("2d");
   const W=raw.width,H=raw.height;
-  const u=Math.min(W,H)/100,pad=3*u,max=W-pad*2-(logo?21*u:0),v=id=>$(id).value.trim();
+  const u=Math.min(W,H)/100,pad=3*u,max=W-pad*2-(logo?21*u:0);
   const rows=[];
   const add=(text,size,color="#fff",bold=400)=>{
     if(!text)return;
     const font=`${bold} ${size*u}px system-ui,Roboto,sans-serif`;c.font=font;
     for(const l of wrap(c,text,max))rows.push({l,font,color,h:size*u*1.3});
   };
+  add(v("title"),5.6,"#fff",800);
   add([v("tag"),v("price")].filter(Boolean).join("  "),5.2,"#ffc53d",800);
   add(v("address"),3.5,"#fff",600);
-  const d=$("dir").value==="auto"?house(shotHeading):$("dir").value;
   add([d&&"Hadap "+d,v("size")].filter(Boolean).join("  |  "),3.2);
   add([v("agent"),v("office")].filter(Boolean).join(", "),3.2);
   add(v("phone")&&"Telp/WA "+v("phone"),4.2,"#ffc53d",700);
@@ -211,6 +221,7 @@ function render(){
 }
 
 document.addEventListener("input",e=>{
+  if(e.target.closest("#detail"))return;
   const id=e.target.id;
   if(["agent","phone","office"].includes(id))store.set(id,e.target.value);
   if(id==="q")return list();
@@ -272,15 +283,16 @@ async function send(blob,name){
 }
 const db=new Promise((ok,no)=>{const r=indexedDB.open("nlp",1);r.onupgradeneeded=()=>r.result.createObjectStore("foto",{keyPath:"id"});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 const tx=async(mode,fn)=>{const d=await db;return new Promise((ok,no)=>{const t=d.transaction("foto",mode),r=fn(t.objectStore("foto"));t.oncomplete=()=>ok(r.result);t.onabort=()=>no(t.error)})};
-const FIELDS=["tag","price","size","address","agent","phone","office"];
+const FIELDS=["title","tag","price","size","address","agent","phone","office"];
 let current=null,timer,queue=Promise.resolve();
+const jpg=c=>new Promise(r=>c.toBlob(r,"image/jpeg",.92));
 function persist(){
   const rec=current;if(!rec||!raw)return queue;
   clearTimeout(timer);
   for(const k of FIELDS)rec[k]=$(k).value.trim();
   rec.hadap=$("dir").value==="auto"?house(shotHeading):$("dir").value;
-  const blob=toBlob();
-  return queue=queue.then(async()=>{rec.foto=await blob;await tx("readwrite",s=>s.put(rec));await list()}).catch(()=>say("Gagal menyimpan data. Cek sisa memori HP."));
+  const blob=toBlob(),src=raw;
+  return queue=queue.then(async()=>{if(!rec.raw)rec.raw=await jpg(src);rec.foto=await blob;await tx("readwrite",s=>s.put(rec));await list()}).catch(()=>say("Gagal menyimpan data. Cek sisa memori HP."));
 }
 async function autoSave(){
   current={id:Date.now()};
@@ -292,17 +304,64 @@ async function list(){
   $("toggle").textContent=`Data Tersimpan (${all.length})`;
   $("list").replaceChildren(...all.filter(r=>FIELDS.map(k=>r[k]).join(" ").toLowerCase().includes(q)).map(r=>{
     const el=document.createElement("div");el.className="item";
-    el.innerHTML='<img alt="Foto properti"><div><b></b><p></p><small></small><div class="row"><button>Kirim</button><button>Hapus</button></div></div>';
+    el.innerHTML='<img alt="Foto properti"><div><b></b><p></p><small></small><div class="row"><button class="main">Lihat</button><button>Hapus</button></div></div>';
     const img=el.querySelector("img");img.src=URL.createObjectURL(r.foto);img.onload=()=>URL.revokeObjectURL(img.src);
-    el.querySelector("b").textContent=[r.tag,r.price].filter(Boolean).join(" ")||"Tanpa harga";
-    el.querySelector("p").textContent=r.address||"Alamat belum diisi";
+    el.querySelector("b").textContent=r.title||"Tanpa judul";
+    el.querySelector("p").textContent=[[r.tag,r.price].filter(Boolean).join(" "),r.address].filter(Boolean).join(" · ")||"Belum diisi";
     el.querySelector("small").textContent=new Date(r.id).toLocaleString("id-ID");
     const [k,d]=el.querySelectorAll("button");
-    k.onclick=()=>send(r.foto,"properti-"+r.id+".jpg");
-    d.onclick=async()=>{if(!confirm("Hapus data ini?"))return;if(current?.id===r.id)current=null;await tx("readwrite",s=>s.delete(r.id));list()};
+    el.onclick=()=>openDetail(r.id);
+    d.onclick=async e=>{e.stopPropagation();if(!confirm("Hapus data ini?"))return;if(current?.id===r.id)current=null;await tx("readwrite",s=>s.delete(r.id));list()};
     return el;
   }));
 }
+const LABEL={title:"Judul",tag:"Status",price:"Harga",size:"Luas tanah / bangunan",address:"Alamat",agent:"Nama agen",phone:"No. telepon",office:"Nama kantor",hadap:"Arah hadap"};
+const box=$("detail"),part=s=>box.querySelector(s);
+let opened=null;
+function mode(edit){
+  part("form").hidden=$("saveRow").hidden=!edit;
+  part("dl").hidden=$("dEdit").hidden=edit;
+}
+function show(){
+  const r=opened,img=part("img");
+  img.className="";mode(false);
+  part("dl").replaceChildren(...["tag","price","address","hadap","size","agent","phone","office"].flatMap(k=>{
+    const t=document.createElement("dt"),d=document.createElement("dd");
+    t.textContent=LABEL[k];d.textContent=r[k]||"Belum diisi";return [t,d];
+  }));
+  part("h2").textContent=r.title||"Tanpa judul";
+  img.src=URL.createObjectURL(r.foto);img.onload=()=>URL.revokeObjectURL(img.src);
+  part("p").textContent="Difoto "+new Date(r.id).toLocaleString("id-ID")+(r.raw?"":". Data lama: tulisan di foto tidak ikut berubah.");
+}
+async function openDetail(id){
+  await persist();
+  opened=await tx("readonly",s=>s.get(id));
+  part("form").replaceChildren(...["title","tag","price","address","hadap","size","agent","phone","office"].map(k=>{
+    const l=document.createElement("label"),src=$(k==="hadap"?"dir":k);
+    const f=src.cloneNode(true);f.removeAttribute("id");f.name=k;
+    if(k==="hadap")f.querySelector('[value="auto"]').remove();
+    f.value=opened[k]||"";l.append(LABEL[k],f);return l;
+  }));
+  show();$("dMsg").textContent="";box.hidden=false;box.scrollTop=0;
+}
+$("dEdit").onclick=()=>{mode(true);$("dMsg").textContent="";part("form").scrollIntoView()};
+part("img").onclick=()=>part("img").classList.toggle("big");
+$("dSave").onclick=async()=>{
+  const r=opened;
+  for(const f of part("form").querySelectorAll("[name]"))r[f.name]=f.value.trim();
+  try{
+    if(r.raw){
+      const src=await createImageBitmap(r.raw),cv=document.createElement("canvas");
+      draw(cv,src,k=>r[k]||"",r.hadap);r.foto=await jpg(cv);
+    }
+    await tx("readwrite",s=>s.put(r));
+    if(current?.id===r.id)$("again").onclick();
+    show();await list();box.scrollTop=0;$("dMsg").textContent="Perubahan tersimpan.";
+  }catch(e){$("dMsg").textContent="Gagal menyimpan. Cek sisa memori HP."}
+};
+$("dPhone").onclick=async()=>{try{await toPhone(opened.foto);$("dMsg").textContent="Disimpan ke HP."}catch(e){$("dMsg").textContent="Gagal disimpan ke HP."}};
+$("dShare").onclick=()=>send(opened.foto,"properti-"+opened.id+".jpg");
+$("dClose").onclick=()=>box.hidden=true;
 $("toggle").onclick=()=>$("box").hidden=!$("box").hidden;
 $("csv").onclick=async()=>{
   const all=await tx("readonly",s=>s.getAll());
