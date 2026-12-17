@@ -65,6 +65,22 @@ input,select,textarea,#live button:not(.main),#live .btn,#gps{background:#fff}
 #detail img{cursor:zoom-in}#detail img.big{width:220%;max-width:none;cursor:zoom-out}#photo{overflow:auto}
 #thumbs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}#thumbs img{aspect-ratio:1;object-fit:cover;border:2px solid transparent}#thumbs img.on{border-color:#ffc53d}
 #ad{white-space:pre-wrap;font-size:1.05rem;margin:12px 0;overflow-wrap:anywhere}
+@media(orientation:landscape) and (max-height:620px){
+ main{max-width:none;padding:8px max(8px,env(safe-area-inset-right)) 8px max(8px,env(safe-area-inset-left))}
+ h1,.by,#install{display:none}
+ #stage{display:grid;grid-template-columns:minmax(0,1fr) 200px;gap:10px;height:calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+ #view{height:100%;width:auto;max-width:100%;aspect-ratio:16/9;min-height:0}
+ #view:has(#result:not([hidden])){width:100%;aspect-ratio:auto;background:#000}
+ video{height:100%;width:100%;aspect-ratio:auto}
+ #result{height:100%;width:100%;object-fit:contain}
+ #ctl{display:flex;flex-direction:column;gap:8px;min-height:0;overflow:auto}
+ #ctl .row{flex-direction:column;flex-wrap:nowrap;margin:0}
+ #ctl #zoom{flex-direction:row}
+ #ctl #zoom button{flex:1;min-height:56px;font-size:1.15rem}
+ #ctl button,#ctl .btn{flex:none;min-height:48px}
+ #ctl #shot{min-height:84px;font-size:1.2rem}
+ #status{margin:0;font-size:.85rem}
+}
 </style>
 </head>
 <body>
@@ -77,11 +93,13 @@ input,select,textarea,#live button:not(.main),#live .btn,#gps{background:#fff}
   <button id="installBtn">INSTAL APLIKASI</button>
   <ol id="installHelp" hidden></ol>
 </section>
+<div id="stage">
 <div id="view">
   <video id="video" playsinline muted></video>
   <canvas id="result" hidden></canvas>
   <div id="compass">Kompas belum aktif</div>
 </div>
+<div id="ctl">
 <div id="status" role="status"></div>
 <div class="row" id="live">
   <div id="zoom" hidden><button data-z="1" class="main">1×</button><button data-z="2">2×</button><button id="lens" hidden>Ganti lensa</button></div>
@@ -95,6 +113,7 @@ input,select,textarea,#live button:not(.main),#live .btn,#gps{background:#fff}
   <button id="share">Bagikan</button>
   <button id="again" class="main">Jepret lagi (judul sama)</button><button id="done">Selesai, rumah baru</button>
 </div>
+</div></div>
 
 <section id="data"><div class="row"><button id="toggle">Data Tersimpan (0)</button></div>
 <div id="box" hidden><input id="q" placeholder="Cari alamat, harga, agen"><div class="row"><button id="csv">Ekspor ke Excel (CSV)</button></div><div id="list"></div></div></section>
