@@ -17,6 +17,8 @@ jobs:
           cp index.html sw.js manifest.webmanifest icon-*.png www/
           cp debug.keystore ~/.android/debug.keystore
           npx cap add android
+          sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.${{ github.run_number }}\"/" android/app/build.gradle
+          grep -n "versionCode\|versionName" android/app/build.gradle
           M=android/app/src/main/AndroidManifest.xml
           for p in CAMERA ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION; do
             sed -i "s#</manifest>#<uses-permission android:name=\"android.permission.$p\"/></manifest>#" $M
@@ -25,6 +27,7 @@ jobs:
           for f in android/app/src/main/res/mipmap-*/ic_launcher*.png; do cp icon-512.png $f; done
           npx cap sync android
           cd android && ./gradlew assembleDebug
+          $(ls -d $ANDROID_HOME/build-tools/* | tail -1)/apksigner verify --print-certs app/build/outputs/apk/debug/app-debug.apk | grep -i sha-256 || true
       - uses: actions/upload-artifact@v4
         with:
           name: NextLevelProperti-APK
