@@ -116,7 +116,8 @@ input,select,textarea,#live button:not(.main),#live .btn,#gps{background:#fff}
 </div></div>
 
 <section id="data"><div class="row"><button id="toggle">Data Tersimpan (0)</button></div>
-<div id="box" hidden><input id="q" placeholder="Cari alamat, harga, agen"><div class="row"><button id="csv">Ekspor ke Excel (CSV)</button></div><div id="list"></div></div></section>
+<div id="box" hidden><input id="q" placeholder="Cari alamat, harga, agen"><div class="row"><button id="csv">Ekspor ke Excel (CSV)</button></div>
+<div class="row"><button id="bak">Cadangkan semua data</button><label class="btn" style="margin:0;color:var(--ink)">Pulihkan cadangan<input id="res" type="file" hidden></label></div><div id="list"></div></div></section>
 
 <label>Judul<input id="title" placeholder="Rumah Pak Budi, Melati 12"></label>
 <label>Alamat rumah<textarea id="address" rows="3" placeholder="Ketik, atau isi dari lokasi GPS"></textarea></label>
@@ -438,6 +439,28 @@ $("csv").onclick=async()=>{
   const cell=v=>{let t=String(v??"");if(/^[=+\-@]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'};
   const rows=[["Waktu",...FIELDS,"hadap"],...all.map(r=>[new Date(r.id).toLocaleString("id-ID"),...FIELDS.map(k=>r[k]),r.hadap])];
   send(new Blob(["\ufeff"+rows.map(r=>r.map(cell).join(";")).join("\n")],{type:"text/csv"}),"data-properti.csv");
+};
+const MAGIC="NLPBAK1\n";
+$("bak").onclick=async()=>{
+  try{
+    const all=await tx("readonly",s=>s.getAll()),parts=[],recs=[];let off=0;
+    const put=b=>{const e=[off,b.size];off+=b.size;parts.push(b);return e};
+    for(const r of all){const m={...r};delete m.foto;delete m.raw;delete m.more;m.b={foto:put(r.foto),raw:r.raw&&put(r.raw),more:(r.more||[]).map(put)};recs.push(m)}
+    const head=new TextEncoder().encode(JSON.stringify(recs)),len=new Uint8Array(4);
+    new DataView(len.buffer).setUint32(0,head.length);
+    await send(new Blob([MAGIC,len,head,...parts],{type:"application/octet-stream"}),"cadangan-properti-"+new Date().toISOString().slice(0,10)+".nlpbak");
+    say(`${all.length} data dicadangkan.`);
+  }catch(e){say("Gagal membuat cadangan. Cek sisa memori HP.")}
+};
+$("res").onchange=async e=>{
+  const f=e.target.files[0];e.target.value="";if(!f)return;
+  try{
+    if(await f.slice(0,8).text()!==MAGIC)throw 0;
+    const n=new DataView(await f.slice(8,12).arrayBuffer()).getUint32(0),base=12+n;
+    const recs=JSON.parse(await f.slice(12,base).text()),cut=([o,l])=>f.slice(base+o,base+o+l,"image/jpeg");
+    for(const r of recs){const b=r.b;delete r.b;r.foto=cut(b.foto);if(b.raw)r.raw=cut(b.raw);r.more=(b.more||[]).map(cut);await tx("readwrite",s=>s.put(r))}
+    await list();say(`${recs.length} data dipulihkan.`);
+  }catch(x){say("File cadangan tidak dikenali.")}
 };
 list();navigator.storage?.persist?.();
 $("save").onclick=async()=>{await persist();await toPhone(await toBlob());say("Foto disimpan.")};
